@@ -17,13 +17,15 @@ from tts_mic.config import Config
 from tts_mic.engines.base import TTSEngine
 
 HELP_TEXT = """Commands:
-  <text>          speak the text into the virtual mic
-  :lang <code>    switch language (e.g. :lang cs, :lang en)
-  :voice <name>   set the voice for the current language
-  :device <name>  route audio to a different output device
-  :check          re-check BlackHole and voice prerequisites
-  :help           show this help
-  :quit           exit"""
+  <text>            speak the text into the virtual mic
+  :lang <code>      switch language (e.g. :lang cs, :lang en)
+  :voice <name>     set the voice for the current language
+  :devices          list available output devices
+  :device <a,b,..>  route audio to one or more devices (name or number),
+                    e.g. :device BlackHole, MacBook Air Speakers
+  :check            re-check device and voice prerequisites
+  :help             show this help
+  :quit             exit"""
 
 
 class Session:
@@ -33,7 +35,7 @@ class Session:
         self.config = config
         self.engine = engine
         self.language = config.language
-        self.device = config.output_device
+        self.devices = list(config.output_devices)
         self._play = play
         self._out = out
 
@@ -41,7 +43,7 @@ class Session:
         """Synthesize and play one utterance; errors never kill the loop."""
         try:
             clip = self.engine.synthesize(text, self.language)
-            self._play(clip, self.device)
+            self._play(clip, self.devices)
         except Exception as exc:  # noqa: BLE001 - REPL must survive any failure
             self._out(f"[error] {exc}")
 
@@ -68,8 +70,10 @@ class Session:
             self._set_language(arg)
         elif cmd == "voice":
             self._set_voice(arg)
+        elif cmd == "devices":
+            self._list_devices()
         elif cmd == "device":
-            self._set_device(arg)
+            self._set_devices(arg)
         elif cmd == "check":
             self._run_check()
         else:
@@ -95,18 +99,39 @@ class Session:
         self.engine = doctor.select_engine(self.config, notify=self._out)
         self._out(f"voice for {self.language} -> {name}")
 
-    def _set_device(self, name: str) -> None:
-        if not name:
-            self._out("[error] usage: :device <name>")
+    def _list_devices(self) -> None:
+        selected = {str(d).lower() for d in self.devices}
+        for index, info in audio.list_output_devices():
+            name = info["name"]
+            mark = "*" if (str(index) in selected or name.lower() in selected) else " "
+            self._out(f" {mark} {index}: {name}")
+        self._out("(* = currently selected; pick with `:device <a, b>`)")
+
+    def _resolve_spec(self, spec: str) -> int:
+        """Resolve one device spec (index or name) to a device index."""
+        spec = spec.strip()
+        if spec.isdigit():
+            index = int(spec)
+            if index in {i for i, _ in audio.list_output_devices()}:
+                return index
+            raise audio.DeviceNotFoundError(f"No output device with index {index}")
+        return audio.resolve_device(spec)
+
+    def _set_devices(self, arg: str) -> None:
+        if not arg:
+            self._out(f"[error] usage: :device <a, b>  (current: {', '.join(self.devices)})")
             return
+        specs = [s.strip() for s in arg.split(",") if s.strip()]
         try:
-            audio.resolve_device(name)
+            resolved_names = [
+                audio.device_name(self._resolve_spec(spec)) for spec in specs
+            ]
         except audio.DeviceNotFoundError as exc:
-            self._out(f"[error] {exc}")
+            self._out(f"[error] {exc} — selection unchanged")
             return
-        self.device = name
-        self.config.output_device = name
-        self._out(f"output device -> {name}")
+        self.devices = resolved_names
+        self.config.output_devices = resolved_names
+        self._out(f"output devices -> {', '.join(resolved_names)}")
 
     def _run_check(self) -> None:
         result = doctor.check(self.config)

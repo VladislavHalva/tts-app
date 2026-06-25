@@ -20,13 +20,13 @@ BLACKHOLE_INSTALL = "brew install blackhole-2ch"
 
 @dataclass
 class CheckResult:
-    blackhole_present: bool
+    missing_devices: list[str]
     missing_voices: list[str]
     messages: list[str]
 
     @property
     def ok(self) -> bool:
-        return self.blackhole_present and not self.missing_voices
+        return not self.missing_devices and not self.missing_voices
 
 
 def _voice_present(config: Config, language: str) -> bool:
@@ -39,18 +39,25 @@ def piper_voices_available(config: Config) -> bool:
 
 
 def check(config: Config, devices=None) -> CheckResult:
-    """Report on BlackHole presence and Piper voice availability."""
+    """Report on output device presence and Piper voice availability."""
     messages: list[str] = []
 
-    try:
-        resolve_device(config.output_device, devices)
-        blackhole_present = True
-    except DeviceNotFoundError:
-        blackhole_present = False
-        messages.append(
-            f"Virtual mic {config.output_device!r} not found — "
-            f"install BlackHole: {BLACKHOLE_INSTALL}"
-        )
+    missing_devices: list[str] = []
+    for name in config.output_devices:
+        try:
+            resolve_device(name, devices)
+        except DeviceNotFoundError:
+            missing_devices.append(name)
+
+    for name in missing_devices:
+        if "blackhole" in name.lower():
+            messages.append(
+                f"Virtual mic {name!r} not found — install BlackHole: {BLACKHOLE_INSTALL}"
+            )
+        else:
+            messages.append(
+                f"Output device {name!r} not found (run `:devices` to list options)."
+            )
 
     missing = [lang for lang in config.piper_voices if not _voice_present(config, lang)]
     if missing:
@@ -60,7 +67,7 @@ def check(config: Config, devices=None) -> CheckResult:
             f"(the `say` fallback is used until then)."
         )
 
-    return CheckResult(blackhole_present, missing, messages)
+    return CheckResult(missing_devices, missing, messages)
 
 
 def select_engine(config: Config, notify=None) -> TTSEngine:

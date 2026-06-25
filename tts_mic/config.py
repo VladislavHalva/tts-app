@@ -31,7 +31,7 @@ DEFAULT_SAY_VOICES = {
 class Config:
     """Effective runtime configuration."""
 
-    output_device: str = "BlackHole"
+    output_devices: list[str] = field(default_factory=lambda: ["BlackHole"])
     default_engine: str = "piper"
     language: str = "en"
     voices_dir: Path = field(default_factory=lambda: DEFAULT_VOICES_DIR)
@@ -41,6 +41,11 @@ class Config:
     say_voices: dict[str, str] = field(
         default_factory=lambda: dict(DEFAULT_SAY_VOICES)
     )
+
+    @property
+    def output_device(self) -> str:
+        """Primary output device (first selected); "" if none."""
+        return self.output_devices[0] if self.output_devices else ""
 
     def piper_paths(self, language: str) -> tuple[Path, Path]:
         """Return (onnx_path, config_path) for a language's Piper voice.
@@ -60,8 +65,10 @@ def load(path: Path | None = None) -> Config:
         return config
 
     data = json.loads(path.read_text())
-    if "output_device" in data:
-        config.output_device = data["output_device"]
+    if isinstance(data.get("output_devices"), list):
+        config.output_devices = [str(d) for d in data["output_devices"]]
+    elif "output_device" in data:  # back-compat with single-device configs
+        config.output_devices = [str(data["output_device"])]
     if "default_engine" in data:
         config.default_engine = data["default_engine"]
     if "language" in data:
@@ -84,7 +91,7 @@ def save(config: Config, path: Path | None = None) -> Path:
     config.voices_dir.mkdir(parents=True, exist_ok=True)
 
     payload = {
-        "output_device": config.output_device,
+        "output_devices": config.output_devices,
         "default_engine": config.default_engine,
         "language": config.language,
         "voices_dir": str(config.voices_dir),

@@ -33,27 +33,64 @@ def test_resolve_device_unknown_raises_with_available_list():
     assert "BlackHole 2ch" in msg  # lists available output devices
 
 
-def test_play_routes_clip_to_device(monkeypatch):
-    calls = {}
+class FakeStream:
+    def __init__(self, opened, **kwargs):
+        self._opened = opened
+        self._kwargs = kwargs
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def write(self, data):
+        self._opened.append(
+            {**self._kwargs, "frames": data.shape[0], "channels": data.shape[1]}
+        )
+
+
+def _stub_streams(monkeypatch, channels=2):
+    opened = []
     monkeypatch.setattr(
-        audio.sd, "play",
-        lambda samples, rate, device: calls.update(rate=rate, device=device),
+        audio.sd, "query_devices",
+        lambda dev: {"max_output_channels": channels, "name": f"Dev{dev}"},
     )
-    monkeypatch.setattr(audio.sd, "wait", lambda: calls.update(waited=True))
+    monkeypatch.setattr(
+        audio.sd, "OutputStream", lambda **kw: FakeStream(opened, **kw)
+    )
+    return opened
 
-    audio.play(_clip(), device=2)
 
-    assert calls["rate"] == 22050
-    assert calls["device"] == 2
-    assert calls["waited"] is True
+def test_play_single_device_opens_one_stream(monkeypatch):
+    opened = _stub_streams(monkeypatch, channels=2)
+    audio.play(_clip(), devices=2)
+
+    assert len(opened) == 1
+    assert opened[0]["device"] == 2
+    assert opened[0]["samplerate"] == 22050
+    assert opened[0]["channels"] == 2  # mono duplicated to the device's channels
+
+
+def test_play_multiple_devices_opens_a_stream_each(monkeypatch):
+    opened = _stub_streams(monkeypatch, channels=2)
+    audio.play(_clip(), devices=[2, 5])
+
+    assert {o["device"] for o in opened} == {2, 5}  # one stream per device
 
 
 def test_play_does_not_touch_system_default(monkeypatch):
     # AE2: routing must leave sounddevice.default.device untouched.
-    monkeypatch.setattr(audio.sd, "play", lambda *a, **k: None)
-    monkeypatch.setattr(audio.sd, "wait", lambda: None)
-    before = list(audio.sd.default.device)  # snapshot the live default
+    _stub_streams(monkeypatch)
+    before = list(audio.sd.default.device)
 
-    audio.play(_clip(), device=2)
+    audio.play(_clip(), devices=2)
 
     assert list(audio.sd.default.device) == before
+
+
+def test_to_channels_duplicates_mono_across_channels():
+    mono = np.array([1, 2, 3], dtype=np.int16)
+    stereo = audio._to_channels(mono, 2)
+    assert stereo.shape == (3, 2)
+    assert stereo[:, 0].tolist() == stereo[:, 1].tolist() == [1, 2, 3]

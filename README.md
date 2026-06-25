@@ -92,17 +92,38 @@ language -> cs
 
 ### Commands
 
-| Command          | Effect                                            |
-| ---------------- | ------------------------------------------------- |
-| `<text>`         | Speak the text into the virtual mic               |
-| `:lang <code>`   | Switch language (`:lang cs`, `:lang en`)          |
-| `:voice <name>`  | Set the voice for the current language            |
-| `:device <name>` | Route audio to a different output device          |
-| `:check`         | Re-check BlackHole and voice prerequisites        |
-| `:help`          | Show command help                                 |
-| `:quit`          | Exit                                              |
+| Command             | Effect                                                     |
+| ------------------- | ---------------------------------------------------------- |
+| `<text>`            | Speak the text into the selected output device(s)          |
+| `:lang <code>`      | Switch language (`:lang cs`, `:lang en`)                   |
+| `:voice <name>`     | Set the voice for the current language                     |
+| `:devices`          | List available output devices (numbered; `*` = selected)   |
+| `:device <a, b>`    | Route audio to one or more devices, by name or number      |
+| `:check`            | Re-check device and voice prerequisites                    |
+| `:help`             | Show command help                                          |
+| `:quit`             | Exit                                                       |
 
 Up/down arrows recall previously sent lines (history is kept in `~/.tts-mic/`).
+
+### Choosing output devices
+
+By default audio goes only to BlackHole (the virtual mic). You can route it to
+any output device — or **several at once** so you hear it yourself while the
+voicebot still receives it:
+
+```
+[en] > :devices
+ * 3: BlackHole 2ch
+   5: MacBook Air Speakers
+   2: AirPods Pro
+   (* = currently selected; pick with `:device <a, b>`)
+[en] > :device BlackHole, AirPods Pro
+output devices -> BlackHole 2ch, AirPods Pro
+```
+
+Selecting BlackHole **plus** your headphones plays to both simultaneously — no
+macOS Multi-Output Device setup required. Specify devices by name (substring
+match) or by the number shown in `:devices`.
 
 ---
 
@@ -113,7 +134,7 @@ settings). Defaults:
 
 ```json
 {
-  "output_device": "BlackHole",
+  "output_devices": ["BlackHole"],
   "default_engine": "piper",
   "language": "en",
   "voices_dir": "~/.tts-mic/voices",
@@ -122,8 +143,8 @@ settings). Defaults:
 }
 ```
 
-The output device is matched by case-insensitive substring, so `"BlackHole"`
-matches `"BlackHole 2ch"`.
+Output devices are matched by case-insensitive substring, so `"BlackHole"`
+matches `"BlackHole 2ch"`. List more than one to play to all of them at once.
 
 ---
 
@@ -136,10 +157,9 @@ matches `"BlackHole 2ch"`.
 - **The voicebot hears nothing** — confirm the browser/site mic is set to
   BlackHole, the site has mic permission, and `:check` reports BlackHole
   present.
-- **You hear nothing yourself** — that's expected: v1 sends audio only to the
-  virtual mic, not your speakers. To monitor it too, create a **Multi-Output
-  Device** in *Audio MIDI Setup* combining BlackHole + your speakers and route
-  to that.
+- **You hear nothing yourself** — by default audio goes only to the virtual
+  mic. To monitor it too, add your speakers/headphones alongside BlackHole:
+  `:device BlackHole, MacBook Air Speakers` (see *Choosing output devices*).
 
 ---
 

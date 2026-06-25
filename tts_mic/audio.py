@@ -7,6 +7,7 @@ macOS system default output device.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -52,13 +53,61 @@ def resolve_device(name: str, devices=None) -> int:
     )
 
 
-def play(clip: AudioClip, device: int | str, *, blocking: bool = True) -> None:
-    """Play a clip to a specific output device.
+def _device_channels(device: int) -> int:
+    """Output channel count for a device, defaulting to mono on lookup failure."""
+    try:
+        return max(1, int(sd.query_devices(device)["max_output_channels"]))
+    except Exception:  # noqa: BLE001 - fall back to mono if the query fails
+        return 1
 
-    `device` may be a device index or a name to resolve. The macOS default
-    output device is never modified — routing is per-call via `device=`.
+
+def _to_channels(samples: np.ndarray, channels: int) -> np.ndarray:
+    """Shape mono samples into (frames, channels), duplicating across channels."""
+    mono = samples.reshape(-1, 1)
+    if channels <= 1:
+        return mono
+    return np.repeat(mono, channels, axis=1)
+
+
+def _play_one(clip: AudioClip, device: int) -> None:
+    channels = _device_channels(device)
+    data = _to_channels(clip.samples, channels)
+    with sd.OutputStream(
+        samplerate=clip.sample_rate,
+        device=device,
+        channels=channels,
+        dtype="int16",
+    ) as stream:
+        stream.write(data)
+
+
+def device_name(index: int) -> str:
+    """Return the canonical name of a device by index."""
+    return sd.query_devices(index)["name"]
+
+
+def play(clip: AudioClip, devices: int | str | list[int | str]) -> None:
+    """Play a clip to one or more output devices simultaneously.
+
+    `devices` may be a single device (index or name) or a list of them — e.g.
+    BlackHole plus your headphones. Each device gets its own stream on its own
+    thread so playback is concurrent. The macOS default output device is never
+    modified; routing is per-stream via `device=`.
     """
-    target = resolve_device(device) if isinstance(device, str) else device
-    sd.play(clip.samples, clip.sample_rate, device=target)
-    if blocking:
-        sd.wait()
+    targets = devices if isinstance(devices, (list, tuple)) else [devices]
+    resolved = [resolve_device(d) if isinstance(d, str) else d for d in targets]
+    if not resolved:
+        raise ValueError("No output device specified")
+
+    if len(resolved) == 1:
+        _play_one(clip, resolved[0])
+        return
+
+    threads = [
+        threading.Thread(target=_play_one, args=(clip, device), daemon=True)
+        for device in resolved
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
