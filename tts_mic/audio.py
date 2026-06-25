@@ -103,11 +103,23 @@ def play(clip: AudioClip, devices: int | str | list[int | str]) -> None:
         _play_one(clip, resolved[0])
         return
 
+    errors: list[tuple[int, Exception]] = []
+
+    def run(device: int) -> None:
+        try:
+            _play_one(clip, device)
+        except Exception as exc:  # noqa: BLE001 - report per-device, don't lose it
+            errors.append((device, exc))
+
     threads = [
-        threading.Thread(target=_play_one, args=(clip, device), daemon=True)
+        threading.Thread(target=run, args=(device,), daemon=True)
         for device in resolved
     ]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
+
+    if errors:
+        detail = "; ".join(f"device {device}: {exc}" for device, exc in errors)
+        raise RuntimeError(f"Playback failed on {len(errors)} device(s) — {detail}")

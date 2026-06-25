@@ -120,6 +120,13 @@ def test_device_command_selects_multiple_by_name(tmp_path, monkeypatch):
     assert plays[-1] == ["BlackHole 2ch", "MacBook Air Speakers"]  # plays to both
 
 
+def test_device_command_dedupes_repeated_selection(tmp_path, monkeypatch):
+    _patch_devices(monkeypatch)
+    session, _, _, _ = _session(tmp_path)
+    session.handle(":device BlackHole, blackhole")
+    assert session.devices == ["BlackHole 2ch"]  # one entry, not two
+
+
 def test_device_command_accepts_indices(tmp_path, monkeypatch):
     _patch_devices(monkeypatch)
     session, _, _, _ = _session(tmp_path)

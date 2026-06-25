@@ -123,12 +123,11 @@ class Session:
             return
         specs = [s.strip() for s in arg.split(",") if s.strip()]
         try:
-            resolved_names = [
-                audio.device_name(self._resolve_spec(spec)) for spec in specs
-            ]
+            names = [audio.device_name(self._resolve_spec(spec)) for spec in specs]
         except audio.DeviceNotFoundError as exc:
             self._out(f"[error] {exc} — selection unchanged")
             return
+        resolved_names = list(dict.fromkeys(names))  # de-dupe, preserve order
         self.devices = resolved_names
         self.config.output_devices = resolved_names
         self._out(f"output devices -> {', '.join(resolved_names)}")

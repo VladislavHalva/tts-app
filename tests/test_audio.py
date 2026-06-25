@@ -79,6 +79,17 @@ def test_play_multiple_devices_opens_a_stream_each(monkeypatch):
     assert {o["device"] for o in opened} == {2, 5}  # one stream per device
 
 
+def test_play_surfaces_per_device_failure(monkeypatch):
+    # A device failing mid-batch must raise, not fail silently.
+    def boom(clip, device):
+        if device == 5:
+            raise RuntimeError("device gone")
+
+    monkeypatch.setattr(audio, "_play_one", boom)
+    with pytest.raises(RuntimeError, match="device 5"):
+        audio.play(_clip(), devices=[2, 5])
+
+
 def test_play_does_not_touch_system_default(monkeypatch):
     # AE2: routing must leave sounddevice.default.device untouched.
     _stub_streams(monkeypatch)
