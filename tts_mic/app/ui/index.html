@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>tts·mic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #070a10;
+    --text: #eef2f8;
+    --muted: #93a0b4;
+    --faint: #5d6880;
+    --accent: #6ee7d6;
+    --accent-soft: rgba(110, 231, 214, 0.85);
+    --warn: #f6c560;
+    --live: #84f1ad;
+    --r: 22px;            /* card radius */
+    --r-pill: 999px;      /* capsule radius */
+    --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+    --font-ui: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+    overflow: hidden; user-select: none; cursor: default;
+  }
+
+  /* ============ LIVING BACKDROP (the content the glass refracts) ============ */
+  .backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+  .aurora {
+    position: absolute; inset: -25%;
+    background:
+      radial-gradient(40% 46% at 24% 16%, rgba(45, 212, 191, 0.40), transparent 70%),
+      radial-gradient(42% 44% at 84% 24%, rgba(99, 102, 241, 0.38), transparent 72%),
+      radial-gradient(48% 52% at 70% 90%, rgba(244, 114, 182, 0.30), transparent 72%),
+      radial-gradient(54% 58% at 12% 86%, rgba(56, 189, 248, 0.26), transparent 74%);
+    filter: saturate(125%); animation: drift 24s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    0% { transform: translate3d(-2%, -1%, 0) scale(1.05) rotate(0deg); }
+    100% { transform: translate3d(2%, 2%, 0) scale(1.12) rotate(2.5deg); }
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(34px); opacity: 0.6; mix-blend-mode: screen; }
+  .orb-a { width: 200px; height: 200px; left: -40px; top: 30px; background: #2dd4bf; animation: float1 18s ease-in-out infinite alternate; }
+  .orb-b { width: 170px; height: 170px; right: -36px; top: 120px; background: #818cf8; animation: float2 21s ease-in-out infinite alternate; }
+  .orb-c { width: 150px; height: 150px; left: 90px; bottom: -30px; background: #fb7185; animation: float1 16s ease-in-out infinite alternate-reverse; }
+  @keyframes float1 { to { transform: translate(26px, -24px); } }
+  @keyframes float2 { to { transform: translate(-30px, 26px); } }
+  .grain {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    opacity: 0.045; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ============ GLASS MATERIAL ============ */
+  /* Each .glass is a discrete capsule floating over the backdrop: it blurs and
+     refracts what's behind, carries a bright refractive rim, and catches a
+     specular highlight that follows the pointer (set per-element in JS). */
+  .glass {
+    position: relative; border-radius: var(--r);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.045));
+    backdrop-filter: blur(20px) saturate(180%) brightness(1.06);
+    -webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 10px 30px -12px rgba(0, 0, 0, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+  }
+  .glass::before {  /* specular highlight — tracks the pointer (--lx/--ly/--li) */
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+    background: radial-gradient(130px 130px at var(--lx, 50%) var(--ly, -30%),
+                rgba(255, 255, 255, calc(0.26 * var(--li, 0.15))), transparent 62%);
+  }
+  .glass::after {   /* top edge refraction sheen */
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), transparent 24%);
+    mix-blend-mode: screen; opacity: 0.55;
+  }
+  .glass > * { position: relative; z-index: 1; }
+
+  .tint {  /* the one prominent, tinted glass element */
+    background: linear-gradient(150deg, rgba(110, 231, 214, 0.24), rgba(110, 231, 214, 0.08));
+    border-color: rgba(110, 231, 214, 0.32);
+    box-shadow:
+      0 12px 30px -12px rgba(31, 158, 140, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.10);
+  }
+  .interactive { cursor: pointer; transition: transform 0.14s cubic-bezier(0.2,0.8,0.2,1), border-color 0.2s, background 0.2s; }
+  .interactive:hover { border-color: rgba(255, 255, 255, 0.30); }
+  .interactive:active { transform: scale(0.975); }
+
+  /* ============ LAYOUT ============ */
+  .console {
+    position: relative; z-index: 2; height: 100vh; max-width: 440px; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 11px; padding: 28px 14px 15px;
+  }
+  .console > * { opacity: 0; transform: translateY(10px); animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+  .console > *:nth-child(1) { animation-delay: 0.03s; }
+  .console > *:nth-child(2) { animation-delay: 0.09s; }
+  .console > *:nth-child(3) { animation-delay: 0.15s; }
+  .console > *:nth-child(4) { animation-delay: 0.21s; }
+  .console > *:nth-child(5) { animation-delay: 0.27s; }
+  .console > *:nth-child(6) { animation-delay: 0.33s; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 0; }
+  .wordmark { font-family: var(--font-display); font-weight: 600; font-size: 24px; letter-spacing: -0.01em; font-optical-sizing: auto; }
+  .wordmark .dot { color: var(--accent); text-shadow: 0 0 14px rgba(110, 231, 214, 0.6); }
+
+  /* language picker */
+  .lang-pop { position: relative; }
+  .lang-pill {
+    display: flex; align-items: center; gap: 7px; border-radius: var(--r-pill);
+    font: 600 11px/1 var(--font-mono); letter-spacing: 0.09em; color: var(--text);
+    padding: 8px 13px;
+  }
+  .caret { color: var(--muted); font-size: 10px; transition: transform 0.2s; }
+  .lang-pop.open .caret, .pop.open .caret { transform: rotate(180deg); }
+  .lang-pop .menu { right: 0; left: auto; top: calc(100% + 7px); min-width: 156px; transform-origin: top right; }
+
+  /* banner */
+  .banner {
+    font: 500 12px/1.4 var(--font-ui); color: #2a1d05; padding: 11px 13px;
+    background: linear-gradient(150deg, rgba(255, 228, 156, 0.92), rgba(246, 197, 96, 0.86));
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  .banner.error { color: #2a0a0a; background: linear-gradient(150deg, rgba(255, 179, 168, 0.92), rgba(248, 113, 113, 0.86)); }
+  .banner[hidden] { display: none; }
+
+  /* input */
+  .field { padding: 0; }
+  #input {
+    display: block; width: 100%; resize: none; min-height: 78px;
+    font: 400 16px/1.45 var(--font-ui); color: var(--text);
+    background: transparent; border: 0; outline: 0; padding: 14px 15px;
+  }
+  #input::placeholder { color: var(--faint); }
+
+  /* speak */
+  .speak {
+    width: 100%; padding: 14px; border-radius: var(--r);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font: 600 15px/1 var(--font-ui); color: #e2f6f1;
+  }
+  .speak:active { transform: translateY(1px) scale(0.99); }
+  .speak .hint { font: 500 12px/1 var(--font-mono); padding: 2px 6px; border-radius: 6px; background: rgba(110, 231, 214, 0.16); color: #abeade; }
+  .speak.busy { filter: brightness(0.97); cursor: progress; }
+  .ripple { position: absolute; border-radius: 50%; transform: scale(0); background: rgba(255, 255, 255, 0.4); pointer-events: none; z-index: 0; animation: ripple 0.6s ease-out forwards; }
+  @keyframes ripple { to { transform: scale(3.4); opacity: 0; } }
+
+  /* status pill */
+  .statuspill { display: flex; align-items: center; gap: 9px; padding: 9px 14px; border-radius: var(--r-pill); font: 500 12px/1 var(--font-mono); color: var(--muted); }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transition: background 0.3s, box-shadow 0.3s; }
+  .live[data-state="synthesizing"] { background: var(--warn); box-shadow: 0 0 10px rgba(246, 197, 96, 0.7); }
+  .live[data-state="playing"] { background: var(--live); box-shadow: 0 0 12px rgba(132, 241, 173, 0.8); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 4px rgba(132, 241, 173, 0.3); } }
+  #status { letter-spacing: 0.06em; text-transform: lowercase; }
+  .spacer { flex: 1; }
+  .chip { font: 500 10px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); padding: 4px 8px; border-radius: 7px; background: rgba(110, 231, 214, 0.12); }
+
+  /* control pills + morphing menus */
+  .controls { display: flex; gap: 11px; }
+  .pop { position: relative; }
+  .controls .pop { flex: 1; }
+  .pill { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 13px; border-radius: var(--r); font: 500 12.5px/1 var(--font-ui); color: var(--text); }
+  .pill .count { color: var(--accent); font-family: var(--font-mono); font-size: 11px; }
+
+  .menu {
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 7px); z-index: 6;
+    max-height: 196px; overflow-y: auto; padding: 6px; border-radius: var(--r);
+    display: none; flex-direction: column; gap: 1px; transform-origin: bottom center;
+  }
+  .pop.open .menu { display: flex; animation: morph 0.24s cubic-bezier(0.2, 0.9, 0.2, 1.15); }
+  @keyframes morph { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
+  .menu-item { display: flex; align-items: center; gap: 9px; font: 500 12.5px/1.2 var(--font-ui); color: var(--text); padding: 9px 10px; border-radius: 12px; cursor: pointer; transition: background 0.15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menu-item:hover { background: rgba(255, 255, 255, 0.08); }
+  .menu-item .tick { width: 16px; height: 16px; flex: none; border-radius: 6px; border: 1.5px solid var(--faint); display: grid; place-items: center; transition: background 0.15s, border-color 0.15s; }
+  .menu-item.on .tick { background: var(--accent); border-color: var(--accent); }
+  .menu-item .tick svg { opacity: 0; }
+  .menu-item.on .tick svg { opacity: 1; }
+  .menu-item.recent { display: block; color: var(--muted); }
+  .menu-item.recent:hover { color: var(--text); }
+  .menu-item.lang-opt { justify-content: space-between; }
+  .menu-item.lang-opt .code { font: 500 10px/1 var(--font-mono); color: var(--faint); letter-spacing: 0.1em; }
+  .menu-item.lang-opt.on, .menu-item.lang-opt.on .code { color: var(--accent); }
+  .menu-empty { padding: 10px; font: 400 12px/1 var(--font-ui); color: var(--faint); text-align: center; }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+</style>
+</head>
+<body>
+  <div class="backdrop">
+    <div class="aurora"></div>
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+  </div>
+  <div class="grain"></div>
+
+  <main class="console">
+    <header>
+      <div class="wordmark">tts<span class="dot">·</span>mic</div>
+      <div class="pop lang-pop" id="langPop">
+        <button class="glass interactive lang-pill" id="langBtn"><span id="langLabel">EN</span><span class="caret">▾</span></button>
+        <div class="glass menu" id="langMenu"></div>
+      </div>
+    </header>
+
+    <div class="glass banner" id="banner" hidden></div>
+
+    <div class="glass field">
+      <textarea id="input" rows="1" placeholder="Say something…" autofocus></textarea>
+    </div>
+
+    <button class="glass tint interactive speak" id="speak">
+      <span class="label">Speak</span>
+      <span class="hint">⏎</span>
+    </button>
+
+    <div class="glass statuspill">
+      <span class="live" id="live" data-state="idle"></span>
+      <span id="status">idle</span>
+      <span class="spacer"></span>
+      <span class="chip" id="engine">piper</span>
+    </div>
+
+    <div class="controls">
+      <div class="pop" id="devicesPop">
+        <button class="glass interactive pill" id="devicesBtn"><span>Devices</span><span class="count" id="devicesCount">▾</span></button>
+        <div class="glass menu" id="devicesMenu"></div>
+      </div>
+      <div class="pop" id="recentPop">
+        <button class="glass interactive pill" id="recentBtn"><span>Recent</span><span class="caret">▾</span></button>
+        <div class="glass menu" id="recentMenu"><div class="menu-empty">nothing yet</div></div>
+      </div>
+    </div>
+  </main>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const TICK = '<svg width="9" height="9" viewBox="0 0 12 12" fill="none"><path d="M2 6.5L4.7 9 10 3" stroke="#04201c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge;
+  const PREVIEW = !native;
+  function send(action, payload) {
+    const msg = Object.assign({ action }, payload || {});
+    if (native) native.postMessage(msg); else console.log("[preview]", msg);
+  }
+
+  let language = "en";
+  let languages = [{ code: "en", name: "English" }, { code: "cs", name: "Czech" }];
+  let devices = [];
+  let recent = [];
+
+  // ---- speak ----
+  function speak() {
+    const text = $("input").value.trim();
+    if (!text) return;
+    send("speak", { text });
+    $("input").value = ""; sizeInput();
+    if (PREVIEW) previewSpeak(text);
+  }
+  function ripple(e) {
+    const btn = $("speak"), r = document.createElement("span");
+    const d = Math.max(btn.clientWidth, btn.clientHeight);
+    r.className = "ripple"; r.style.width = r.style.height = d + "px";
+    r.style.left = (e.offsetX - d / 2) + "px"; r.style.top = (e.offsetY - d / 2) + "px";
+    btn.appendChild(r); setTimeout(() => r.remove(), 600);
+  }
+  $("speak").addEventListener("click", (e) => { ripple(e); speak(); });
+  $("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); speak(); } });
+  function sizeInput() { const el = $("input"); el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 132) + "px"; }
+  $("input").addEventListener("input", sizeInput);
+
+  // ---- language ----
+  function renderLanguages() {
+    const menu = $("langMenu"); menu.innerHTML = "";
+    languages.forEach((l) => {
+      const item = document.createElement("div");
+      item.className = "menu-item lang-opt" + (l.code === language ? " on" : "");
+      item.innerHTML = "<span>" + esc(l.name || l.code) + '</span><span class="code">' + esc((l.code || "").toUpperCase()) + "</span>";
+      item.addEventListener("click", (e) => { e.stopPropagation(); $("langPop").classList.remove("open"); setLanguage(l.code); send("setLanguage", { code: l.code }); });
+      menu.appendChild(item);
+    });
+  }
+  function setLanguage(code) {
+    language = code;
+    const lang = languages.find((l) => l.code === code);
+    $("langLabel").textContent = (lang ? lang.code : code).toUpperCase();
+    renderLanguages();
+  }
+
+  // ---- popovers ----
+  function wirePop(popId, btnId) {
+    const pop = $(popId);
+    $(btnId).addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.querySelectorAll(".pop.open").forEach((p) => { if (p !== pop) p.classList.remove("open"); });
+      pop.classList.toggle("open");
+    });
+  }
+  wirePop("langPop", "langBtn");
+  wirePop("devicesPop", "devicesBtn");
+  wirePop("recentPop", "recentBtn");
+  document.addEventListener("click", () => document.querySelectorAll(".pop.open").forEach((p) => p.classList.remove("open")));
+
+  // ---- devices ----
+  function renderDevices() {
+    const menu = $("devicesMenu"); menu.innerHTML = "";
+    if (!devices.length) menu.innerHTML = '<div class="menu-empty">no output devices</div>';
+    devices.forEach((d) => {
+      const item = document.createElement("div");
+      item.className = "menu-item" + (d.on ? " on" : "");
+      item.innerHTML = '<span class="tick">' + TICK + "</span><span>" + esc(d.name) + "</span>";
+      item.addEventListener("click", (e) => {
+        e.stopPropagation(); d.on = !d.on; item.classList.toggle("on", d.on);
+        const selected = devices.filter((x) => x.on).map((x) => x.name);
+        updateDeviceCount(); send("setDevices", { names: selected });
+      });
+      menu.appendChild(item);
+    });
+    updateDeviceCount();
+  }
+  function updateDeviceCount() { const n = devices.filter((d) => d.on).length; $("devicesCount").textContent = n ? n : "▾"; }
+
+  // ---- recent ----
+  function renderRecent() {
+    const menu = $("recentMenu"); menu.innerHTML = "";
+    if (!recent.length) { menu.innerHTML = '<div class="menu-empty">nothing yet</div>'; return; }
+    recent.forEach((line) => {
+      const item = document.createElement("div");
+      item.className = "menu-item recent"; item.textContent = line; item.title = line;
+      item.addEventListener("click", (e) => { e.stopPropagation(); $("recentPop").classList.remove("open"); send("replay", { text: line }); if (PREVIEW) previewSpeak(line); });
+      menu.appendChild(item);
+    });
+  }
+  function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  // ---- Python -> JS API ----
+  window.ttsmic = {
+    setStatus(s) { $("status").textContent = s; $("live").dataset.state = s; $("speak").classList.toggle("busy", s === "synthesizing" || s === "playing"); },
+    setEngine(name) { $("engine").textContent = name; },
+    setLanguage,
+    setLanguages(list, current) {
+      if (Array.isArray(list) && list.length) languages = list.map((l) => (typeof l === "string" ? { code: l, name: l.toUpperCase() } : l));
+      setLanguage(current || language);
+    },
+    setDevices(list, selected) {
+      const sel = new Set((selected || []).map((s) => s.toLowerCase()));
+      devices = (list || []).map((name) => ({ name, on: [...sel].some((s) => name.toLowerCase().includes(s) || s.includes(name.toLowerCase())) }));
+      renderDevices();
+    },
+    setRecent(list) { recent = list || []; renderRecent(); },
+    setBanner(text, kind) { const b = $("banner"); if (!text) { b.hidden = true; return; } b.hidden = false; b.textContent = text; b.classList.toggle("error", kind === "error"); },
+  };
+
+  // ---- Liquid Glass: every capsule catches a specular highlight from the pointer ----
+  const glasses = Array.from(document.querySelectorAll(".glass"));
+  window.addEventListener("pointermove", (e) => {
+    for (const el of glasses) {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--lx", (e.clientX - r.left) + "px");
+      el.style.setProperty("--ly", (e.clientY - r.top) + "px");
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const li = Math.max(0, 1 - Math.hypot(e.clientX - cx, e.clientY - cy) / 250);
+      el.style.setProperty("--li", (0.15 + 0.85 * li).toFixed(3));
+    }
+  }, { passive: true });
+
+  function previewSpeak(text) {
+    window.ttsmic.setStatus("synthesizing");
+    setTimeout(() => window.ttsmic.setStatus("playing"), 400);
+    setTimeout(() => { window.ttsmic.setStatus("idle"); recent = [text, ...recent.filter((r) => r !== text)].slice(0, 20); renderRecent(); }, 400 + 80 * Math.max(8, text.length));
+  }
+
+  setLanguage(language);
+  send("ready");
+
+  if (PREVIEW) {
+    window.ttsmic.setEngine("piper");
+    window.ttsmic.setLanguages([
+      { code: "en", name: "English" }, { code: "cs", name: "Czech" },
+      { code: "de", name: "German" }, { code: "es", name: "Spanish" },
+      { code: "fr", name: "French" }, { code: "pl", name: "Polish" },
+    ], "en");
+    window.ttsmic.setDevices(["BlackHole 2ch", "MacBook Air Speakers", "AirPods Pro"], ["BlackHole"]);
+    window.ttsmic.setRecent(["Hello, can you hear me?", "Dobrý den, slyšíte mě?"]);
+  }
+})();
+</script>
+</body>
+</html>

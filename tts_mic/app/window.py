@@ -1,55 +1,66 @@
-"""Always-on-top floating window (NSPanel) with native AppKit controls.
+"""Always-on-top window hosting the Liquid Glass UI in a WKWebView.
 
-This is thin glue over :class:`TtsController`: every action calls the controller
-and every controller callback (marshaled onto the main thread) updates a label
-or list. The testable logic lives in the controller; this file is verified by
-launching the app.
+The window is a floating NSPanel whose content is a WKWebView rendering
+`ui/index.html`. JS and Python talk over a bridge:
 
-Covers U3 (input + language + status), U4 (device picker), U5 (recent list),
-U6 (prerequisite + error banner).
+- JS -> Python: the page posts ``{action, ...}`` messages to a WKScriptMessage
+  handler, which drives the controller (speak, language, devices, replay).
+- Python -> JS: controller callbacks call ``window.ttsmic.*`` via
+  ``evaluateJavaScript`` on the main thread.
+
+This is thin glue over :class:`TtsController`; the testable logic lives there.
 """
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import AppKit
+import WebKit
 import objc
-from Foundation import NSMakeRect, NSObject
+from Foundation import NSMakeRect, NSObject, NSURL
 
 from tts_mic import audio
 
-LANGUAGES = [("EN", "en"), ("CS", "cs")]
+UI_DIR = Path(__file__).resolve().parent / "ui"
+INDEX_HTML = UI_DIR / "index.html"
 
-# NSWindowStyleMask bits for a titled, closable, utility panel.
+# Display names for language codes shown in the picker.
+LANGUAGE_NAMES = {
+    "en": "English", "cs": "Czech", "de": "German",
+    "es": "Spanish", "fr": "French", "pl": "Polish",
+}
+
 _STYLE = (
     AppKit.NSWindowStyleMaskTitled
     | AppKit.NSWindowStyleMaskClosable
+    | AppKit.NSWindowStyleMaskFullSizeContentView
     | AppKit.NSWindowStyleMaskUtilityWindow
 )
 
 
 def main_thread_dispatch(fn):
-    """Run `fn` on the main thread (AppKit UI mutations must be on main)."""
+    """Run `fn` on the main thread (AppKit/WebKit calls must be on main)."""
     AppKit.NSOperationQueue.mainQueue().addOperationWithBlock_(fn)
 
 
 class SpeakWindow(NSObject):
-    """Owns the floating panel and bridges it to the controller."""
+    """Floating panel + WKWebView, bridged to the controller."""
 
     def initWithController_(self, controller):
         self = objc.super(SpeakWindow, self).init()
         if self is None:
             return None
         self.controller = controller
+        self.webview = None
         controller.set_callbacks(
-            on_status=self.onStatus_,
-            on_error=self.onError_,
-            on_history=self.onHistory_,
+            on_status=self._on_status,
+            on_error=self._on_error,
+            on_history=self._on_history,
             dispatch=main_thread_dispatch,
         )
         self._build()
-        self._refresh_devices()
-        self._refresh_recent()
-        self._refresh_prereqs()
         return self
 
     # ----- construction -----
@@ -57,181 +68,108 @@ class SpeakWindow(NSObject):
     @objc.python_method
     def _build(self):
         panel = AppKit.NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
-            NSMakeRect(0, 0, 340, 240),
-            _STYLE,
-            AppKit.NSBackingStoreBuffered,
-            False,
+            NSMakeRect(0, 0, 380, 462), _STYLE, AppKit.NSBackingStoreBuffered, False
         )
-        panel.setTitle_("tts-mic")
-        panel.setLevel_(AppKit.NSFloatingWindowLevel)  # always on top
+        panel.setTitle_("tts·mic")
+        panel.setTitlebarAppearsTransparent_(True)
+        panel.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+        panel.setMovableByWindowBackground_(True)
+        panel.setLevel_(AppKit.NSFloatingWindowLevel)
         panel.setHidesOnDeactivate_(False)
-        panel.setBecomesKeyOnlyIfNeeded_(True)
+        panel.setBackgroundColor_(
+            AppKit.NSColor.colorWithCalibratedRed_green_blue_alpha_(0.027, 0.039, 0.063, 1.0)
+        )
         panel.center()
         self.panel = panel
-        content = panel.contentView()
 
-        # Text input (Enter triggers speak).
-        self.input = AppKit.NSTextField.alloc().initWithFrame_(
-            NSMakeRect(16, 196, 308, 24)
+        config = WebKit.WKWebViewConfiguration.alloc().init()
+        config.userContentController().addScriptMessageHandler_name_(self, "bridge")
+        webview = WebKit.WKWebView.alloc().initWithFrame_configuration_(
+            panel.contentView().bounds(), config
         )
-        self.input.setPlaceholderString_("Type a line, press Enter to speak")
-        self.input.setTarget_(self)
-        self.input.setAction_("speak:")
-        content.addSubview_(self.input)
-
-        # Speak button.
-        speak = AppKit.NSButton.alloc().initWithFrame_(NSMakeRect(232, 160, 92, 28))
-        speak.setTitle_("Speak")
-        speak.setBezelStyle_(AppKit.NSBezelStyleRounded)
-        speak.setTarget_(self)
-        speak.setAction_("speak:")
-        content.addSubview_(speak)
-
-        # Language toggle.
-        self.lang = AppKit.NSSegmentedControl.alloc().initWithFrame_(
-            NSMakeRect(16, 160, 120, 28)
+        webview.setAutoresizingMask_(
+            AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable
         )
-        self.lang.setSegmentCount_(len(LANGUAGES))
-        for i, (label, code) in enumerate(LANGUAGES):
-            self.lang.setLabel_forSegment_(label, i)
-            if code == self.controller.language:
-                self.lang.setSelectedSegment_(i)
-        self.lang.setTarget_(self)
-        self.lang.setAction_("changeLang:")
-        content.addSubview_(self.lang)
+        try:  # let the page's own dark backdrop show instead of a white flash
+            webview.setValue_forKey_(False, "drawsBackground")
+        except Exception:  # noqa: BLE001 - cosmetic only
+            pass
+        self.webview = webview
+        panel.contentView().addSubview_(webview)
 
-        # Devices pull-down (checkable, multi-select).
-        self.devices = AppKit.NSPopUpButton.alloc().initWithFrame_pullsDown_(
-            NSMakeRect(16, 120, 150, 26), True
+        webview.loadFileURL_allowingReadAccessToURL_(
+            NSURL.fileURLWithPath_(str(INDEX_HTML)),
+            NSURL.fileURLWithPath_(str(UI_DIR)),
         )
-        content.addSubview_(self.devices)
-
-        # Recent pull-down (click an item to re-speak).
-        self.recent = AppKit.NSPopUpButton.alloc().initWithFrame_pullsDown_(
-            NSMakeRect(174, 120, 150, 26), True
-        )
-        content.addSubview_(self.recent)
-
-        # Status label.
-        self.status = self._label(NSMakeRect(16, 88, 308, 20), "idle")
-        content.addSubview_(self.status)
-
-        # Prerequisite / error banner (multi-line).
-        self.banner = self._label(NSMakeRect(16, 12, 308, 68), "")
-        self.banner.setTextColor_(AppKit.NSColor.systemRedColor())
-        cell = self.banner.cell()
-        cell.setWraps_(True)
-        content.addSubview_(self.banner)
-
-    @objc.python_method
-    def _label(self, frame, text):
-        label = AppKit.NSTextField.alloc().initWithFrame_(frame)
-        label.setStringValue_(text)
-        label.setBezeled_(False)
-        label.setDrawsBackground_(False)
-        label.setEditable_(False)
-        label.setSelectable_(False)
-        return label
 
     # ----- visibility -----
 
+    @objc.python_method
     def show(self):
-        self.panel.setLevel_(AppKit.NSFloatingWindowLevel)  # re-assert on show
+        self.panel.setLevel_(AppKit.NSFloatingWindowLevel)
         self.panel.makeKeyAndOrderFront_(None)
 
+    @objc.python_method
     def hide(self):
         self.panel.orderOut_(None)
 
-    # ----- actions (AppKit selectors) -----
+    # ----- JS -> Python (WKScriptMessageHandler) -----
+
+    def userContentController_didReceiveScriptMessage_(self, controller, message):
+        body = message.body()
+        action = body.get("action") if hasattr(body, "get") else None
+        if action == "ready":
+            self._push_initial()
+        elif action in ("speak", "replay"):
+            self.controller.speak_async(body.get("text", ""))
+        elif action == "setLanguage":
+            self.controller.set_language(body.get("code", "en"))
+        elif action == "setDevices":
+            self.controller.set_devices(list(body.get("names") or []))
+
+    # ----- Python -> JS -----
 
     @objc.python_method
-    def _speak_text(self, text):
-        if text.strip():
-            self.controller.speak_async(text)
-
-    def speak_(self, sender):
-        self._speak_text(self.input.stringValue())
-        self.input.setStringValue_("")
-
-    def changeLang_(self, sender):
-        code = LANGUAGES[sender.selectedSegment()][1]
-        self.controller.set_language(code)
-
-    def toggleDevice_(self, sender):
-        sender.setState_(
-            AppKit.NSControlStateValueOff
-            if sender.state() == AppKit.NSControlStateValueOn
-            else AppKit.NSControlStateValueOn
+    def _call_js(self, fn, *args):
+        if self.webview is None:
+            return
+        payload = ", ".join(json.dumps(a) for a in args)
+        self.webview.evaluateJavaScript_completionHandler_(
+            f"window.ttsmic && window.ttsmic.{fn}({payload});", None
         )
-        selected = [
-            item.title()
-            for item in self.devices.itemArray()
-            if item.state() == AppKit.NSControlStateValueOn
+
+    @objc.python_method
+    def _push_initial(self):
+        c = self.controller
+        self._call_js("setEngine", c.engine.name)
+        langs = [
+            {"code": code, "name": LANGUAGE_NAMES.get(code, code.upper())}
+            for code in c.config.piper_voices.keys()
         ]
-        if selected:
-            self.controller.set_devices(selected)
-        self._refresh_devices_title()
-
-    def replay_(self, sender):
-        item = self.recent.selectedItem()
-        if item is not None and item.title():
-            self.controller.speak_async(item.title())
-
-    # ----- controller callbacks (already on main thread via dispatch) -----
-
-    def onStatus_(self, status):
-        self.status.setStringValue_(status)
-
-    def onError_(self, message):
-        self.banner.setTextColor_(AppKit.NSColor.systemRedColor())
-        self.banner.setStringValue_(f"⚠️ {message}")
-
-    def onHistory_(self, history):
-        self._set_recent(list(history))
-
-    # ----- refresh helpers -----
+        self._call_js("setLanguages", langs, c.language)
+        names = [info["name"] for _index, info in audio.list_output_devices()]
+        self._call_js("setDevices", names, list(c.devices))
+        self._call_js("setRecent", list(c.history))
+        self._push_prereqs()
 
     @objc.python_method
-    def _refresh_devices(self):
-        self.devices.removeAllItems()
-        self.devices.addItemWithTitle_("Devices")  # pulldown title row
-        selected = {d.lower() for d in self.controller.devices}
-        for _index, info in audio.list_output_devices():
-            name = info["name"]
-            self.devices.addItemWithTitle_(name)
-            item = self.devices.lastItem()
-            item.setTarget_(self)
-            item.setAction_("toggleDevice:")
-            on = any(s in name.lower() or name.lower() in s for s in selected)
-            item.setState_(
-                AppKit.NSControlStateValueOn if on else AppKit.NSControlStateValueOff
-            )
-        self._refresh_devices_title()
-
-    @objc.python_method
-    def _refresh_devices_title(self):
-        chosen = ", ".join(self.controller.devices) or "none"
-        self.devices.itemAtIndex_(0).setTitle_(f"Devices: {chosen}")
-
-    @objc.python_method
-    def _set_recent(self, history):
-        self.recent.removeAllItems()
-        self.recent.addItemWithTitle_("Recent")
-        for line in history:
-            self.recent.addItemWithTitle_(line)
-            item = self.recent.lastItem()
-            item.setTarget_(self)
-            item.setAction_("replay:")
-
-    @objc.python_method
-    def _refresh_recent(self):
-        self._set_recent(self.controller.history)
-
-    @objc.python_method
-    def _refresh_prereqs(self):
+    def _push_prereqs(self):
         result = self.controller.check()
         if result.ok:
-            self.banner.setStringValue_("")
-            return
-        self.banner.setTextColor_(AppKit.NSColor.systemOrangeColor())
-        self.banner.setStringValue_("\n".join(result.messages))
+            self._call_js("setBanner", "")
+        else:
+            self._call_js("setBanner", "\n".join(result.messages), "warn")
+
+    # ----- controller callbacks (marshaled to main thread via dispatch) -----
+
+    @objc.python_method
+    def _on_status(self, status):
+        self._call_js("setStatus", status)
+
+    @objc.python_method
+    def _on_error(self, message):
+        self._call_js("setBanner", message, "error")
+
+    @objc.python_method
+    def _on_history(self, history):
+        self._call_js("setRecent", list(history))
