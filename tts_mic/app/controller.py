@@ -82,6 +82,17 @@ class TtsController:
         self.devices = list(dict.fromkeys(names))  # de-dupe, preserve order
         self._persist()
 
+    def set_callbacks(self, *, on_status=None, on_error=None, on_history=None, dispatch=None):
+        """Wire UI callbacks after construction (views are built post-controller)."""
+        if on_status is not None:
+            self._on_status = on_status
+        if on_error is not None:
+            self._on_error = on_error
+        if on_history is not None:
+            self._on_history = on_history
+        if dispatch is not None:
+            self._dispatch = dispatch
+
     def check(self, devices=None):
         """Run the prerequisite check (BlackHole + voices)."""
         return doctor.check(self.config, devices)

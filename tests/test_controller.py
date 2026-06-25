@@ -164,6 +164,14 @@ def test_set_language_and_devices_persist(tmp_path):
     assert saved["devices"] == ["BlackHole", "Speakers"]
 
 
+def test_set_callbacks_rewires_handlers(tmp_path):
+    c, _, _, _, _ = _controller(tmp_path)
+    seen = []
+    c.set_callbacks(on_status=seen.append)
+    c.speak_now("hi")
+    assert STATUS_IDLE in seen  # new handler received status events
+
+
 def test_persist_failure_is_surfaced_not_raised(tmp_path):
     errors = []
     config = cfg.load(tmp_path / "missing.json")
