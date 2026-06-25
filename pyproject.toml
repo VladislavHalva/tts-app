@@ -1,0 +1,31 @@
+[project]
+name = "tts-mic"
+version = "0.1.0"
+description = "Type text and stream it as audible English/Czech speech into a virtual microphone (BlackHole) for voicebot testing."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "piper-tts>=1.4.2",
+    "sounddevice>=0.4.6",
+    "soundfile>=0.12.1",
+    "numpy>=1.24",
+    "prompt_toolkit>=3.0",
+]
+
+[project.scripts]
+tts-mic = "tts_mic.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tts_mic"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

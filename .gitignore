@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Virtual env / uv
+.venv/
+
+# Local data
+voices/
+*.onnx
+*.onnx.json
+
+# OS
+.DS_Store
