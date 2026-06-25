@@ -10,14 +10,17 @@ dependencies = [
     "soundfile>=0.12.1",
     "numpy>=1.24",
     "prompt_toolkit>=3.0",
+    "rumps>=0.4.0",
 ]
 
 [project.scripts]
 tts-mic = "tts_mic.cli:main"
+tts-mic-app = "tts_mic.app.menubar:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    "py2app>=0.28",
 ]
 
 [build-system]
