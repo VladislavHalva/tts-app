@@ -100,6 +100,7 @@ language -> cs
 | `:devices`          | List available output devices (numbered; `*` = selected)   |
 | `:device <a, b>`    | Route audio to one or more devices, by name or number      |
 | `:check`            | Re-check device and voice prerequisites                    |
+| `:save`             | Save current language, voice, and devices as the defaults  |
 | `:help`             | Show command help                                          |
 | `:quit`             | Exit                                                       |
 
@@ -129,8 +130,9 @@ match) or by the number shown in `:devices`.
 
 ## Configuration
 
-Optional config file at `~/.tts-mic/config.json` (created when you save
-settings). Defaults:
+Settings changed in a session (`:lang`, `:voice`, `:device`) last only for that
+session until you run **`:save`**, which writes them to `~/.tts-mic/config.json`
+as the new defaults. You can also hand-edit that file. Defaults:
 
 ```json
 {

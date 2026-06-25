@@ -142,6 +142,27 @@ def test_device_command_invalid_keeps_selection(tmp_path, monkeypatch):
     assert any("error" in m for m in out)
 
 
+def test_save_command_persists_session_settings(tmp_path, monkeypatch):
+    _patch_devices(monkeypatch)
+    config = cfg.load(tmp_path / "missing.json")
+    config.voices_dir = tmp_path / "voices"
+    config_path = tmp_path / "config.json"
+    out = []
+    session = Session(
+        config, FakeEngine(),
+        play=lambda clip, dev: None, out=out.append, config_path=config_path,
+    )
+
+    session.handle(":lang cs")
+    session.handle(":device BlackHole")
+    session.handle(":save")
+
+    assert any("saved settings" in m for m in out)
+    loaded = cfg.load(config_path)
+    assert loaded.language == "cs"
+    assert loaded.output_devices == ["BlackHole 2ch"]
+
+
 def test_main_version_exits_zero():
     with pytest.raises(SystemExit) as exc:
         main(["--version"])

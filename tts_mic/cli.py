@@ -24,6 +24,7 @@ HELP_TEXT = """Commands:
   :device <a,b,..>  route audio to one or more devices (name or number),
                     e.g. :device BlackHole, MacBook Air Speakers
   :check            re-check device and voice prerequisites
+  :save             save current language, voice, and devices as defaults
   :help             show this help
   :quit             exit"""
 
@@ -31,13 +32,22 @@ HELP_TEXT = """Commands:
 class Session:
     """REPL state and command handling, decoupled from the terminal."""
 
-    def __init__(self, config: Config, engine: TTSEngine, *, play=audio.play, out=print):
+    def __init__(
+        self,
+        config: Config,
+        engine: TTSEngine,
+        *,
+        play=audio.play,
+        out=print,
+        config_path=None,
+    ):
         self.config = config
         self.engine = engine
         self.language = config.language
         self.devices = list(config.output_devices)
         self._play = play
         self._out = out
+        self._config_path = config_path
 
     def speak(self, text: str) -> None:
         """Synthesize and play one utterance; errors never kill the loop."""
@@ -76,6 +86,8 @@ class Session:
             self._set_devices(arg)
         elif cmd == "check":
             self._run_check()
+        elif cmd == "save":
+            self._save_settings()
         else:
             self._out(f"[error] unknown command :{cmd} (try :help)")
         return True
@@ -138,6 +150,17 @@ class Session:
             self._out("All prerequisites present.")
         for message in result.messages:
             self._out(message)
+
+    def _save_settings(self) -> None:
+        # Fold the live session state into config before persisting it.
+        self.config.language = self.language
+        self.config.output_devices = list(self.devices)
+        try:
+            path = cfg.save(self.config, self._config_path)
+        except OSError as exc:
+            self._out(f"[error] could not save settings: {exc}")
+            return
+        self._out(f"saved settings to {path}")
 
 
 def main(argv=None) -> None:
