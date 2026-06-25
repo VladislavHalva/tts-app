@@ -128,6 +128,36 @@ match) or by the number shown in `:devices`.
 
 ---
 
+## Menu-bar app (no terminal)
+
+Prefer clicking to typing commands? There's a pinned menu-bar app: a 🎙️ status
+icon plus a small always-on-top window with a text box, EN/CS toggle, device
+picker, recent-utterance list, and status/prerequisite feedback. It reuses the
+same engine and settings as the CLI.
+
+Run it during development:
+
+```bash
+uv run tts-mic-app
+```
+
+Build a double-clickable `.app` (personal, local use — references this venv):
+
+```bash
+uv run python setup_app.py py2app -A
+open dist/tts-mic.app          # launches; look for the 🎙️ menu-bar icon
+```
+
+The build is **alias mode** (`-A`): the app references this checkout's `.venv`,
+so it runs on this machine as long as the repo and venv stay in place — which is
+exactly the personal-use scope. First launch of an unsigned app may need
+right-click → Open (Gatekeeper). A fully self-contained, distributable bundle
+(dropping `-A`) is out of scope today — it requires collecting onnxruntime,
+PortAudio, and espeak-ng into the bundle.
+
+Settings changed in the app (language, devices) auto-save to the same
+`~/.tts-mic/config.json` the CLI uses.
+
 ## Configuration
 
 Settings changed in a session (`:lang`, `:voice`, `:device`) last only for that
