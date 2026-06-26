@@ -16,3 +16,7 @@ voices/
 
 # OS
 .DS_Store
+
+# Swift / macapp build artifacts
+macapp/.build/
+macapp/dist/
