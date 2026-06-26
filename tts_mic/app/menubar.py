@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import rumps
 
-from tts_mic.app.controller import TtsController
+from tts_mic.controller import TtsController
 from tts_mic.app.window import SpeakWindow
 
 

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from tts_mic import config as cfg
-from tts_mic.app.controller import (
+from tts_mic.controller import (
     STATUS_IDLE,
     STATUS_PLAYING,
     STATUS_SYNTHESIZING,
