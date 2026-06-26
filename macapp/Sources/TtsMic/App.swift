@@ -10,7 +10,10 @@ struct TtsMicApp: App {
             Button("Show window") { PanelController.shared.show() }
             Button("Hide window") { PanelController.shared.hide() }
             Divider()
-            Button("Quit") { NSApplication.shared.terminate(nil) }
+            Button("Quit") {
+                EngineClient.shared.stop()
+                NSApplication.shared.terminate(nil)
+            }
         }
     }
 }
@@ -19,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu-bar app: no Dock icon, never the active/main app.
         NSApp.setActivationPolicy(.accessory)
+        EngineClient.shared.start()
         PanelController.shared.show()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        EngineClient.shared.stop()
     }
 }

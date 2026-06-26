@@ -23,7 +23,9 @@ final class FloatingPanel<Content: View>: NSPanel {
         backgroundColor = .clear
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        contentView = NSHostingView(rootView: content())
+        let hosting = NSHostingView(rootView: content())
+        contentView = hosting
+        setContentSize(hosting.fittingSize)
         center()
     }
 
@@ -38,27 +40,14 @@ final class PanelController {
 
     func show() {
         if panel == nil {
-            panel = FloatingPanel { SpikeView() }
+            panel = FloatingPanel {
+                BarView(model: EngineClient.shared.model, client: EngineClient.shared)
+            }
         }
         panel?.makeKeyAndOrderFront(nil)
     }
 
     func hide() {
         panel?.orderOut(nil)
-    }
-}
-
-/// Minimal Liquid Glass content for the spike — proves `.glassEffect` renders
-/// in the floating panel and lets us observe focused-vs-unfocused behavior.
-struct SpikeView: View {
-    var body: some View {
-        Text("tts·mic — glass spike")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
