@@ -22,9 +22,29 @@ final class FloatingPanel<Content: View>: NSPanel {
         hasShadow = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        // Dark glass so SwiftUI primary text renders light on the vibrancy.
+        appearance = NSAppearance(named: .darkAqua)
+
         let hosting = NSHostingView(rootView: content())
-        contentView = hosting
-        setContentSize(hosting.fittingSize)
+        let size = hosting.fittingSize
+
+        // Behind-window vibrancy with state .active refracts the desktop and
+        // stays glassy even when the bar isn't the focused window — the
+        // persistent fix for SwiftUI .glassEffect going flat when unfocused.
+        let glass = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = 26
+        glass.layer?.masksToBounds = true
+
+        hosting.frame = glass.bounds
+        hosting.autoresizingMask = [.width, .height]
+        glass.addSubview(hosting)
+
+        contentView = glass
+        setContentSize(size)
         center()
     }
 

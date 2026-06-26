@@ -87,7 +87,7 @@ struct BarView: View {
         }
         .padding(16)
         .frame(width: 460)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        // The panel's NSVisualEffectView is the glass surface; keep this clear.
     }
 
     private var statusColor: Color {
