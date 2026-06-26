@@ -68,7 +68,7 @@ class SpeakWindow(NSObject):
     @objc.python_method
     def _build(self):
         panel = AppKit.NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
-            NSMakeRect(0, 0, 380, 462), _STYLE, AppKit.NSBackingStoreBuffered, False
+            NSMakeRect(0, 0, 540, 172), _STYLE, AppKit.NSBackingStoreBuffered, False
         )
         panel.setTitle_("tts·mic")
         panel.setTitlebarAppearsTransparent_(True)
