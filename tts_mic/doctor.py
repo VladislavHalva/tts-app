@@ -55,9 +55,7 @@ def check(config: Config, devices=None) -> CheckResult:
                 f"Virtual mic {name!r} not found — install BlackHole: {BLACKHOLE_INSTALL}"
             )
         else:
-            messages.append(
-                f"Output device {name!r} not found (run `:devices` to list options)."
-            )
+            messages.append(f"Output device {name!r} not found.")
 
     missing = [lang for lang in config.piper_voices if not _voice_present(config, lang)]
     if missing:

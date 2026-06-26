@@ -9,18 +9,17 @@ final class FloatingPanel<Content: View>: NSPanel {
     init(@ViewBuilder content: () -> Content) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 120),
-            styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView],
+            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         isFloatingPanel = true
         level = .floating
         becomesKeyOnlyIfNeeded = true
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
         isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear
+        hasShadow = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let hosting = NSHostingView(rootView: content())

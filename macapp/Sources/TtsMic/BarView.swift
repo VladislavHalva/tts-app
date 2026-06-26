@@ -15,7 +15,7 @@ struct BarView: View {
                     .font(.system(size: 14))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 12))
+                    .background(.white.opacity(0.10), in: .rect(cornerRadius: 12))
                     .onSubmit(speak)
 
                 Button(action: speak) {
@@ -85,10 +85,9 @@ struct BarView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(width: 460)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
 
     private var statusColor: Color {
