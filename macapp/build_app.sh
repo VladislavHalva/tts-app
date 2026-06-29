@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Build the SwiftUI app with SPM and assemble a runnable, ad-hoc-signed .app
-# bundle (no Xcode). Personal/local use only — not for distribution.
+# Generate the Xcode project, build + sign the app with xcodebuild, and stage it
+# at dist/TtsMic.app (the location the engine launcher resolves from).
+# For SwiftUI Previews / debugging, open TtsMic.xcodeproj in Xcode (run
+# `xcodegen generate` first). Tests run via `swift test`.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-CONFIG="${1:-release}"
+CONFIG="${1:-Release}"
 APP="dist/TtsMic.app"
 
-echo "==> swift build ($CONFIG)"
-swift build -c "$CONFIG"
+echo "==> xcodegen generate"
+xcodegen generate
 
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/TtsMic"
+echo "==> xcodebuild ($CONFIG)"
+xcodebuild -project TtsMic.xcodeproj -scheme TtsMic -configuration "$CONFIG" \
+    -derivedDataPath .build-xcode build | tail -3
 
-echo "==> assembling $APP"
+echo "==> stage $APP"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/TtsMic"
-cp "Resources/Info.plist" "$APP/Contents/Info.plist"
-
-echo "==> ad-hoc codesign"
-codesign --force --deep --sign - "$APP"
+mkdir -p dist
+cp -R ".build-xcode/Build/Products/$CONFIG/TtsMic.app" "$APP"
 
 echo "==> built $APP"

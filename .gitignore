@@ -20,3 +20,5 @@ voices/
 # Swift / macapp build artifacts
 macapp/.build/
 macapp/dist/
+macapp/TtsMic.xcodeproj/
+macapp/.build-xcode/
