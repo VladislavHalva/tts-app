@@ -87,9 +87,12 @@ struct DeviceMenu: View {
 
     private func isSelected(_ device: String) -> Bool {
         let d = device.lowercased()
+        // One-directional: a selector pattern (e.g. "BlackHole") matches the full
+        // device name ("BlackHole 2ch"). A symmetric match would let "AirPods" and
+        // "AirPods Pro" cross-select, and an empty selector match every device.
         return model.selectedDevices.contains { sel in
             let s = sel.lowercased()
-            return d.contains(s) || s.contains(d)
+            return !s.isEmpty && d.contains(s)
         }
     }
 

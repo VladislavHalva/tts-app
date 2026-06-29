@@ -2,7 +2,6 @@
 
 import threading
 
-import numpy as np
 import pytest
 
 from tts_mic import config as cfg
@@ -12,22 +11,7 @@ from tts_mic.controller import (
     STATUS_SYNTHESIZING,
     TtsController,
 )
-from tts_mic.audio import AudioClip
-
-
-class FakeEngine:
-    name = "piper"
-
-    def __init__(self):
-        self.calls = []
-        self.fail_next = False
-
-    def synthesize(self, text, language):
-        self.calls.append((text, language))
-        if self.fail_next:
-            self.fail_next = False
-            raise RuntimeError("boom")
-        return AudioClip(np.zeros(2, dtype=np.int16), 22050)
+from tests.fakes import FakeEngine
 
 
 def _controller(tmp_path, **kw):

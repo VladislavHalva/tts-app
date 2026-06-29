@@ -54,15 +54,20 @@ class EngineServer:
             for code in c.config.piper_voices.keys()
         ]
         self._emit("setLanguages", list=langs, current=c.language)
-        names = [info["name"] for _index, info in audio.list_output_devices()]
-        self._emit("setDevices", list=names, selected=list(c.devices))
+        self._push_devices()
         self._emit("setRecent", list=list(c.history))
         self._push_prereqs()
+
+    def _push_devices(self) -> None:
+        """Echo the available devices + current selection so the UI re-syncs
+        after a change or restart (not just on the initial ready handshake)."""
+        names = [info["name"] for _index, info in audio.list_output_devices()]
+        self._emit("setDevices", list=names, selected=list(self.controller.devices))
 
     def _push_prereqs(self) -> None:
         result = self.controller.check()
         if result.ok:
-            self._emit("setBanner", text="")
+            self._emit("setBanner", text="", kind="ok")
         else:
             self._emit("setBanner", text="\n".join(result.messages), kind="warn")
 
@@ -78,7 +83,8 @@ class EngineServer:
             self.controller.set_language(msg.get("code", "en"))
         elif action == "setDevices":
             self.controller.set_devices(list(msg.get("names") or []))
-            self._push_prereqs()  # re-check: a newly-selected device may be gone
+            self._push_devices()   # echo the selection so the UI reflects it
+            self._push_prereqs()   # re-check: a newly-selected device may be gone
 
     def run(self, stream=None) -> None:
         stream = stream if stream is not None else sys.stdin

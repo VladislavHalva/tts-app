@@ -3,27 +3,10 @@
 import json
 import time
 
-import numpy as np
-
+from tests.fakes import FakeEngine
 from tts_mic import config as cfg
-from tts_mic.audio import AudioClip
 from tts_mic.controller import TtsController
 from tts_mic.engine_server import EngineServer
-
-
-class FakeEngine:
-    name = "piper"
-
-    def __init__(self):
-        self.calls = []
-        self.fail_next = False
-
-    def synthesize(self, text, language):
-        self.calls.append((text, language))
-        if self.fail_next:
-            self.fail_next = False
-            raise RuntimeError("boom")
-        return AudioClip(np.zeros(2, dtype=np.int16), 22050)
 
 
 class Capture:
@@ -156,6 +139,26 @@ def test_set_commands_persist_via_config(tmp_path):
     loaded = cfg.load(config_path)  # a fresh load sees the persisted settings
     assert loaded.language == "cs"
     assert loaded.output_devices == ["BlackHole", "Speakers"]
+
+
+def test_set_devices_echoes_selection(tmp_path):
+    server, _, _, out = _server(tmp_path)
+    server.handle({"action": "setDevices", "names": ["BlackHole", "Speakers"]})
+
+    # The UI re-syncs from this echo (so a toggle/restart reflects the selection).
+    devices = [e for e in out.events() if e["action"] == "setDevices"]
+    assert devices, "setDevices should echo the selection back"
+    assert devices[-1]["selected"] == ["BlackHole", "Speakers"]
+
+
+def test_prereq_ok_clears_banner_with_ok_kind(tmp_path):
+    server, _, _, out = _server(tmp_path)
+    server.controller.check = lambda *a, **k: type("R", (), {"ok": True, "messages": []})()
+    server._push_prereqs()
+
+    banner = [e for e in out.events() if e["action"] == "setBanner"][-1]
+    assert banner["text"] == ""
+    assert banner["kind"] == "ok"  # clear event is self-describing, not stale "warn"
 
 
 def test_run_skips_malformed_lines(tmp_path):

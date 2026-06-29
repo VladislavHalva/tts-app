@@ -30,6 +30,14 @@ final class LineBufferTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
         XCTAssertEqual(lines[0].count, 0)
     }
+
+    func testTrailingPartialAfterMultipleLines() {
+        var buffer = LineBuffer()
+        let lines = buffer.append(Data("a\nb\nc".utf8))  // no trailing newline
+        XCTAssertEqual(lines.map { String(data: $0, encoding: .utf8) }, ["a", "b"])
+        let more = buffer.append(Data("\n".utf8))
+        XCTAssertEqual(more.map { String(data: $0, encoding: .utf8) }, ["c"])
+    }
 }
 
 final class RestartPolicyTests: XCTestCase {
@@ -86,5 +94,28 @@ final class EngineClientTests: XCTestCase {
         let client = EngineClient()
         client.applyEvent(["action": "nonsense"])
         XCTAssertEqual(client.model.status, "idle")  // unchanged
+    }
+
+    func testApplyBannerSetsTextAndKind() {
+        let client = EngineClient()
+        client.applyEvent(["action": "setBanner", "text": "Missing BlackHole", "kind": "warn"])
+        XCTAssertEqual(client.model.banner, "Missing BlackHole")
+        XCTAssertEqual(client.model.bannerKind, "warn")
+    }
+
+    func testApplyBannerClearResetsKind() {
+        let client = EngineClient()
+        client.applyEvent(["action": "setBanner", "text": "x", "kind": "warn"])
+        client.applyEvent(["action": "setBanner", "text": "", "kind": "ok"])
+        XCTAssertEqual(client.model.banner, "")
+        XCTAssertEqual(client.model.bannerKind, "ok")
+    }
+
+    func testApplyRecentAndEngine() {
+        let client = EngineClient()
+        client.applyEvent(["action": "setEngine", "name": "say"])
+        client.applyEvent(["action": "setRecent", "list": ["a", "b"]])
+        XCTAssertEqual(client.model.engine, "say")
+        XCTAssertEqual(client.model.recent, ["a", "b"])
     }
 }
