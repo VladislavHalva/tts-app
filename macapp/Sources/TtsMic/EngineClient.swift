@@ -1,28 +1,6 @@
 import Foundation
 import Observation
 
-struct Language: Identifiable, Hashable {
-    let code: String
-    let name: String
-    var id: String { code }
-}
-
-/// Observable state the bar renders — fed by the helper's JSON events.
-@MainActor
-@Observable
-final class EngineModel {
-    var status: String = "idle"
-    var engine: String = ""
-    var languages: [Language] = [Language(code: "en", name: "English")]
-    var language: String = "en"
-    var devices: [String] = []
-    var selectedDevices: [String] = []
-    var recent: [String] = []
-    var banner: String = ""
-    var bannerKind: String = "warn"
-    var running: Bool = false
-}
-
 /// Spawns the Python helper and exchanges newline-delimited JSON with it.
 @MainActor
 @Observable
