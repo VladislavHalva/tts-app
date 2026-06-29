@@ -11,10 +11,26 @@ final class EngineClient {
     private var process: Process?
     private var stdin: FileHandle?
     private var lineBuffer = LineBuffer()
+    private var intentionalStop = false
+    private var restartPolicy = RestartPolicy()
 
     // ----- lifecycle -----
 
     func start() {
+        intentionalStop = false
+        restartPolicy.reset()
+        spawn(resync: false)
+    }
+
+    func stop() {
+        intentionalStop = true
+        process?.terminate()
+        process = nil
+        stdin = nil
+        model.running = false
+    }
+
+    private func spawn(resync: Bool) {
         let (exe, args, cwd) = EngineLauncher.command()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: exe)
@@ -25,11 +41,15 @@ final class EngineClient {
         let stdoutPipe = Pipe()
         process.standardInput = stdinPipe
         process.standardOutput = stdoutPipe
+        lineBuffer = LineBuffer()
 
         stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
             Task { @MainActor in self.ingest(data) }
+        }
+        process.terminationHandler = { [weak self] _ in
+            Task { @MainActor in self?.handleTermination() }
         }
 
         do {
@@ -37,6 +57,7 @@ final class EngineClient {
         } catch {
             model.banner = "Could not start the engine: \(error.localizedDescription)"
             model.bannerKind = "error"
+            model.running = false
             return
         }
 
@@ -44,13 +65,35 @@ final class EngineClient {
         self.stdin = stdinPipe.fileHandleForWriting
         model.running = true
         send(["action": "ready"])
+        if resync {
+            // Re-apply the UI's current selection to the fresh helper.
+            send(["action": "setLanguage", "code": model.language])
+            if !model.selectedDevices.isEmpty {
+                send(["action": "setDevices", "names": model.selectedDevices])
+            }
+        }
     }
 
-    func stop() {
-        process?.terminate()
-        process = nil
-        stdin = nil
+    /// Fired when the helper exits. Auto-restarts with bounded backoff unless
+    /// the exit was intentional (app quit) or the retry cap is hit.
+    private func handleTermination() {
+        guard !intentionalStop else { return }
         model.running = false
+        stdin = nil
+        process = nil
+
+        guard restartPolicy.canRetry else {
+            model.banner = "Engine failed repeatedly. Quit and relaunch."
+            model.bannerKind = "error"
+            return
+        }
+        model.banner = "Engine stopped — restarting…"
+        model.bannerKind = "warn"
+        let delay = restartPolicy.nextDelay()
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            if !self.intentionalStop { self.spawn(resync: true) }
+        }
     }
 
     // ----- commands -----

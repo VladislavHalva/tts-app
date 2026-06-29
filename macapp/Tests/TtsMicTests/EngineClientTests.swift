@@ -32,6 +32,23 @@ final class LineBufferTests: XCTestCase {
     }
 }
 
+final class RestartPolicyTests: XCTestCase {
+    func testBackoffIncreasesAndCaps() {
+        var policy = RestartPolicy(maxAttempts: 6, baseDelay: 0.5, maxDelay: 4)
+        let delays = (0..<6).map { _ in policy.nextDelay() }
+        XCTAssertEqual(delays, [0.5, 1.0, 2.0, 4.0, 4.0, 4.0])  // doubles, then caps
+    }
+
+    func testStopsRetryingAtCap() {
+        var policy = RestartPolicy(maxAttempts: 3)
+        XCTAssertTrue(policy.canRetry)
+        for _ in 0..<3 { _ = policy.nextDelay() }
+        XCTAssertFalse(policy.canRetry)
+        policy.reset()
+        XCTAssertTrue(policy.canRetry)  // reset re-enables
+    }
+}
+
 @MainActor
 final class EngineClientTests: XCTestCase {
     func testEncodeCommand() throws {
