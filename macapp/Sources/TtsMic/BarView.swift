@@ -1,93 +1,98 @@
 import SwiftUI
 
-/// The compact glass bar: input + send + language, a Devices/Recent row, and a
-/// status/engine line with a prerequisite banner. Thin glue over `EngineClient`.
+/// The compact Liquid Glass bar. Authentic glass per the swiftui-expert skill:
+/// one `GlassEffectContainer` so the glass surfaces sample consistently (glass
+/// cannot sample other glass), `.glassEffect` applied after layout, a single
+/// `.glassProminent` action (send), and `.glass` menus. Thin glue over
+/// `EngineClient`.
 struct BarView: View {
     @Bindable var model: EngineModel
     let client: EngineClient
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                TextField("Speak…", text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(.white.opacity(0.10), in: .rect(cornerRadius: 12))
-                    .onSubmit(speak)
+        GlassEffectContainer(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    TextField("Speak…", text: $text)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .onSubmit(speak)
 
-                Button(action: speak) {
-                    Image(systemName: "play.fill").frame(width: 16, height: 16)
-                }
-                .buttonStyle(.glass)
-                .help("Speak (⏎)")
-
-                Menu(model.language.uppercased()) {
-                    ForEach(model.languages) { lang in
-                        Button(lang.name) { client.setLanguage(lang.code) }
+                    Button(action: speak) {
+                        Image(systemName: "play.fill").frame(width: 16, height: 16)
                     }
-                }
-                .menuStyle(.button)
-                .buttonStyle(.glass)
-                .fixedSize()
-            }
+                    .buttonStyle(.glassProminent)
+                    .help("Speak (⏎)")
 
-            HStack(spacing: 8) {
-                Menu {
-                    ForEach(model.devices, id: \.self) { device in
-                        Button { toggle(device) } label: {
-                            if isSelected(device) {
-                                Label(device, systemImage: "checkmark")
-                            } else {
-                                Text(device)
+                    Menu(model.language.uppercased()) {
+                        ForEach(model.languages) { lang in
+                            Button(lang.name) { client.setLanguage(lang.code) }
+                        }
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.glass)
+                    .fixedSize()
+                }
+
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(model.devices, id: \.self) { device in
+                            Button { toggle(device) } label: {
+                                if isSelected(device) {
+                                    Label(device, systemImage: "checkmark")
+                                } else {
+                                    Text(device)
+                                }
                             }
                         }
+                    } label: {
+                        Label("Devices", systemImage: "speaker.wave.2")
                     }
-                } label: {
-                    Label("Devices", systemImage: "speaker.wave.2")
-                }
-                .buttonStyle(.glass)
-                .frame(maxWidth: .infinity)
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity)
 
-                Menu {
-                    if model.recent.isEmpty {
-                        Text("nothing yet")
-                    } else {
-                        ForEach(model.recent, id: \.self) { line in
-                            Button(line) { client.replay(line) }
+                    Menu {
+                        if model.recent.isEmpty {
+                            Text("nothing yet")
+                        } else {
+                            ForEach(model.recent, id: \.self) { line in
+                                Button(line) { client.replay(line) }
+                            }
                         }
+                    } label: {
+                        Label("Recent", systemImage: "clock")
                     }
-                } label: {
-                    Label("Recent", systemImage: "clock")
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
-                .frame(maxWidth: .infinity)
-            }
 
-            HStack(spacing: 6) {
-                Text(model.engine.uppercased())
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Circle().fill(statusColor).frame(width: 7, height: 7)
-                Text(model.status)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
+                HStack(spacing: 6) {
+                    Text(model.engine.uppercased())
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Circle().fill(statusColor).frame(width: 7, height: 7)
+                    Text(model.status)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
 
-            if !model.banner.isEmpty {
-                Text(model.banner)
-                    .font(.system(size: 11))
-                    .foregroundStyle(model.bannerKind == "error" ? .red : .orange)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !model.banner.isEmpty {
+                    Text(model.banner)
+                        .font(.system(size: 11))
+                        .foregroundStyle(model.bannerKind == "error" ? .red : .orange)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(14)
+            .frame(width: 460)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
         }
         .padding(16)
-        .frame(width: 460)
-        // The panel's NSVisualEffectView is the glass surface; keep this clear.
     }
 
     private var statusColor: Color {
@@ -122,4 +127,18 @@ struct BarView: View {
         }
         client.setDevices(on)
     }
+}
+
+#Preview {
+    let client = EngineClient()
+    client.model.engine = "piper"
+    client.model.languages = [
+        Language(code: "en", name: "English"),
+        Language(code: "cs", name: "Czech"),
+    ]
+    client.model.devices = ["BlackHole 2ch", "MacBook Air Speakers", "AirPods Pro"]
+    client.model.selectedDevices = ["BlackHole"]
+    client.model.recent = ["Hello, can you hear me?", "Dobrý den"]
+    return BarView(model: client.model, client: client)
+        .frame(width: 520, height: 220)
 }
