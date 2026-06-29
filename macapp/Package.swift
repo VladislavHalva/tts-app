@@ -8,6 +8,11 @@ let package = Package(
         .executableTarget(
             name: "TtsMic",
             path: "Sources/TtsMic"
+        ),
+        .testTarget(
+            name: "TtsMicTests",
+            dependencies: ["TtsMic"],
+            path: "Tests/TtsMicTests"
         )
     ]
 )

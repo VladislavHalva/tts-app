@@ -10,7 +10,7 @@ final class EngineClient {
     let model = EngineModel()
     private var process: Process?
     private var stdin: FileHandle?
-    private var buffer = Data()
+    private var lineBuffer = LineBuffer()
 
     // ----- lifecycle -----
 
@@ -66,9 +66,13 @@ final class EngineClient {
         send(["action": "setDevices", "names": names])
     }
 
+    /// Encode a command dict to JSON (testable seam).
+    static func encode(_ command: [String: Any]) -> Data? {
+        try? JSONSerialization.data(withJSONObject: command)
+    }
+
     private func send(_ command: [String: Any]) {
-        guard let stdin,
-              let data = try? JSONSerialization.data(withJSONObject: command) else { return }
+        guard let stdin, let data = Self.encode(command) else { return }
         stdin.write(data)
         stdin.write(Data([0x0A]))
     }
@@ -76,17 +80,15 @@ final class EngineClient {
     // ----- inbound JSON events -----
 
     private func ingest(_ data: Data) {
-        buffer.append(data)
-        while let newline = buffer.firstIndex(of: 0x0A) {
-            let line = buffer.subdata(in: buffer.startIndex..<newline)
-            buffer.removeSubrange(buffer.startIndex...newline)
+        for line in lineBuffer.append(data) {
             if let event = try? JSONSerialization.jsonObject(with: line) as? [String: Any] {
-                apply(event)
+                applyEvent(event)
             }
         }
     }
 
-    private func apply(_ event: [String: Any]) {
+    /// Apply one decoded event to the model (testable seam).
+    func applyEvent(_ event: [String: Any]) {
         switch event["action"] as? String {
         case "setStatus":
             model.status = event["status"] as? String ?? model.status
