@@ -114,6 +114,50 @@ def test_synthesis_error_emits_error_banner(tmp_path):
     assert _wait_for(lambda: engine.calls[-1] == ("works", "en"))
 
 
+def test_set_devices_rechecks_prerequisites(tmp_path):
+    server, _, _, out = _server(tmp_path)
+    server.handle({"action": "setDevices", "names": ["ZZZ Nonexistent Device"]})
+
+    # Covers AE2: the re-check emits a banner flagging the missing device.
+    banners = [e for e in out.events() if e["action"] == "setBanner"]
+    assert banners, "setDevices should trigger a prerequisite re-check"
+    assert "ZZZ Nonexistent Device" in banners[-1]["text"]
+
+
+def test_ready_emits_persisted_settings(tmp_path):
+    config = cfg.load(tmp_path / "missing.json")
+    config.voices_dir = tmp_path / "voices"
+    config.language = "cs"
+    config.output_devices = ["BlackHole 2ch"]
+    controller = TtsController(
+        config=config, engine=FakeEngine(),
+        play=lambda *a, **k: None, save=lambda *a, **k: None,
+    )
+    out = Capture()
+    EngineServer(controller=controller, out=out).handle({"action": "ready"})
+
+    events = {e["action"]: e for e in out.events()}
+    assert events["setLanguages"]["current"] == "cs"
+    assert events["setDevices"]["selected"] == ["BlackHole 2ch"]
+
+
+def test_set_commands_persist_via_config(tmp_path):
+    config_path = tmp_path / "config.json"
+    config = cfg.load(tmp_path / "missing.json")
+    config.voices_dir = tmp_path / "voices"
+    controller = TtsController(
+        config=config, engine=FakeEngine(),
+        play=lambda *a, **k: None, config_path=config_path,
+    )
+    server = EngineServer(controller=controller, out=Capture())
+    server.handle({"action": "setLanguage", "code": "cs"})
+    server.handle({"action": "setDevices", "names": ["BlackHole", "Speakers"]})
+
+    loaded = cfg.load(config_path)  # a fresh load sees the persisted settings
+    assert loaded.language == "cs"
+    assert loaded.output_devices == ["BlackHole", "Speakers"]
+
+
 def test_run_skips_malformed_lines(tmp_path):
     server, _, _, out = _server(tmp_path)
     server.run(stream=iter(["not json\n", "\n", '{"action":"ready"}\n']))

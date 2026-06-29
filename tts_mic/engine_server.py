@@ -78,6 +78,7 @@ class EngineServer:
             self.controller.set_language(msg.get("code", "en"))
         elif action == "setDevices":
             self.controller.set_devices(list(msg.get("names") or []))
+            self._push_prereqs()  # re-check: a newly-selected device may be gone
 
     def run(self, stream=None) -> None:
         stream = stream if stream is not None else sys.stdin
