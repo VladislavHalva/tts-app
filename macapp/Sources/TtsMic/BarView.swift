@@ -92,7 +92,9 @@ struct BarView: View {
             .frame(width: 460)
             .glassEffect(.regular, in: .rect(cornerRadius: 24))
         }
-        .padding(16)
+        // A small margin only so the glass's soft edge/shadow isn't clipped by
+        // the window bounds — not enough to show a second window outline.
+        .padding(6)
     }
 
     private var statusColor: Color {
