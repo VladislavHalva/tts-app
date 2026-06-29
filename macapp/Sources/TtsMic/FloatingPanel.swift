@@ -9,7 +9,7 @@ final class FloatingPanel<Content: View>: NSPanel {
     init(@ViewBuilder content: () -> Content) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 120),
-            styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
+            styleMask: [.nonactivatingPanel, .borderless],
             backing: .buffered,
             defer: false
         )
@@ -19,7 +19,9 @@ final class FloatingPanel<Content: View>: NSPanel {
         isMovableByWindowBackground = true
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        // No window shadow — it intensifies when the panel is key and reads as a
+        // hard outline. The glass provides its own depth.
+        hasShadow = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // Transparent host: SwiftUI's .glassEffect owns the look and refracts

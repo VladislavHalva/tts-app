@@ -21,8 +21,10 @@ struct BarView: View {
             .frame(width: 460)
             .glassEffect(.regular, in: .rect(cornerRadius: 24))
         }
-        // Small margin so the glass's soft edge isn't clipped by the window.
-        .padding(6)
+        // Generous transparent margin so the glass's soft shadow fades out fully
+        // inside the (invisible) window instead of being clipped at its
+        // rectangular edge.
+        .padding(28)
     }
 }
 
