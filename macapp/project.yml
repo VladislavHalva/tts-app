@@ -1,0 +1,28 @@
+# XcodeGen spec — the source of truth for TtsMic.xcodeproj (which is generated
+# and gitignored). Run `xcodegen` to regenerate. The SPM Package.swift stays for
+# `swift test`; this project is for Xcode Previews/debug and a signed build.
+name: TtsMic
+options:
+  bundleIdPrefix: com.vladislavhalva
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+targets:
+  TtsMic:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/TtsMic
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: com.vladislavhalva.tts-mic
+        INFOPLIST_FILE: Resources/Info.plist
+        # Ad-hoc signing for local use. For a notarized distributable, set
+        # CODE_SIGN_IDENTITY to a "Developer ID Application" cert and
+        # ENABLE_HARDENED_RUNTIME: YES, then archive + notarytool (see README).
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO

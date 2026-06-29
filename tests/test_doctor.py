@@ -69,4 +69,4 @@ def test_missing_non_blackhole_device_gives_generic_hint(tmp_path):
 
     result = doctor.check(config, devices=WITH_BLACKHOLE)
     assert result.missing_devices == ["Sennheiser Headphones"]
-    assert any(":devices" in m for m in result.messages)  # generic, not brew hint
+    assert any("not found" in m and "Sennheiser" in m for m in result.messages)  # generic, not brew hint

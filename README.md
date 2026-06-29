@@ -1,11 +1,14 @@
 # tts-mic
 
-Type text, hear it spoken into a **virtual microphone** — a macOS terminal tool
-for testing a voicebot web-app without talking. You type an utterance, press
-Enter, and it speaks that line into a virtual input device that your browser can
-select as its microphone. Supports **English and Czech** via a local neural TTS
-engine ([Piper](https://github.com/rhasspy/piper)), with macOS `say` as a
-zero-download fallback.
+Type text, hear it spoken into a **virtual microphone** — a macOS tool for
+testing a voicebot web-app without talking. You type an utterance and it speaks
+into a virtual input device your browser can pick as its mic. Supports **English
+and Czech** via a local neural TTS engine ([Piper](https://github.com/rhasspy/piper)),
+with macOS `say` as a fallback.
+
+Two front-ends share one engine:
+- **Native menu-bar app** — a pinned Liquid Glass bar (see [`macapp/`](macapp/README.md)).
+- **Terminal CLI** — scriptable, GUI-free (`tts-mic`).
 
 Quality is tuned for *intelligible test input*, not natural narration.
 
@@ -17,122 +20,71 @@ Quality is tuned for *intelligible test input*, not natural narration.
 you type → engine (Piper / say) → AudioClip → BlackHole (virtual mic) → browser → voicebot
 ```
 
-A browser can only pick from real audio input devices, so the tool plays
-synthesized speech **into** [BlackHole](https://existential.audio/blackhole/) (a
-free virtual audio driver). Your browser then selects BlackHole as its
-microphone. The tool routes audio to BlackHole directly — your normal speakers
-and system default output are never changed.
+A browser can only pick real audio input devices, so the tool plays synthesized
+speech **into** [BlackHole](https://existential.audio/blackhole/) (a free virtual
+audio driver); your browser then selects BlackHole as its microphone. Audio is
+routed to BlackHole directly — your normal output and system default are
+untouched.
 
 ---
 
 ## Requirements
 
-- macOS (uses CoreAudio + the `say` fallback)
-- Python 3.11+
+- macOS (CoreAudio + the `say` fallback)
+- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/)
 - [BlackHole](https://existential.audio/blackhole/) virtual audio driver
-- [`uv`](https://docs.astral.sh/uv/) (recommended) or `pip`
-
----
 
 ## Setup
 
-### 1. Install BlackHole
-
 ```bash
-brew install blackhole-2ch
-```
-
-### 2. Install the app
-
-```bash
-git clone <this-repo> tts-app && cd tts-app
-uv sync                 # creates .venv and installs everything
-# or, with pip:  pip install .
-```
-
-### 3. Download Piper voices
-
-Defaults are `en_US-lessac-medium` (English) and `cs_CZ-jirka-medium` (Czech),
-downloaded into `~/.tts-mic/voices`:
-
-```bash
+brew install blackhole-2ch          # the virtual mic
+uv sync                              # install the engine
 uv run python -m piper.download_voices \
   en_US-lessac-medium cs_CZ-jirka-medium \
-  --data-dir ~/.tts-mic/voices
+  --data-dir ~/.tts-mic/voices       # neural voices (skip → falls back to `say`)
 ```
 
-Run `uv run python -m piper.download_voices` with no arguments to list every
-available voice. If you skip this step, the tool falls back to the macOS `say`
-engine automatically.
+Then, in the browser / voicebot site, select **BlackHole 2ch** as the microphone.
 
-### 4. Tell your browser to use BlackHole
-
-In **System Settings → Sound → Input**, or in the website's own microphone
-picker, select **BlackHole 2ch** as the microphone (and grant the site mic
-permission). The tool feeds the device; it cannot choose the mic for the site.
+If BlackHole doesn't appear after install, restart CoreAudio or reboot (Homebrew
+drops the driver in place but can't reload the audio daemon).
 
 ---
 
-## Usage
+## The two front-ends
+
+### Native menu-bar app
+
+A pinned Liquid Glass bar with input, send, language, device picker, recent, and
+status. See **[`macapp/README.md`](macapp/README.md)** for build/run.
+
+```bash
+cd macapp && ./build_app.sh && open dist/TtsMic.app
+```
+
+### Terminal CLI
 
 ```bash
 uv run tts-mic
 ```
 
-Then type lines to speak them:
-
-```
-tts-mic ready (piper engine). Type text to speak it; :help for commands.
-[en] > Hello, can you hear me?
-[en] > :lang cs
-language -> cs
-[cs] > Dobrý den, slyšíte mě?
-[cs] > :quit
-```
-
-### Commands
-
-| Command             | Effect                                                     |
-| ------------------- | ---------------------------------------------------------- |
-| `<text>`            | Speak the text into the selected output device(s)          |
-| `:lang <code>`      | Switch language (`:lang cs`, `:lang en`)                   |
-| `:voice <name>`     | Set the voice for the current language                     |
-| `:devices`          | List available output devices (numbered; `*` = selected)   |
-| `:device <a, b>`    | Route audio to one or more devices, by name or number      |
-| `:check`            | Re-check device and voice prerequisites                    |
-| `:save`             | Save current language, voice, and devices as the defaults  |
-| `:help`             | Show command help                                          |
-| `:quit`             | Exit                                                       |
-
-Up/down arrows recall previously sent lines (history is kept in `~/.tts-mic/`).
-
-### Choosing output devices
-
-By default audio goes only to BlackHole (the virtual mic). You can route it to
-any output device — or **several at once** so you hear it yourself while the
-voicebot still receives it:
-
-```
-[en] > :devices
- * 3: BlackHole 2ch
-   5: MacBook Air Speakers
-   2: AirPods Pro
-   (* = currently selected; pick with `:device <a, b>`)
-[en] > :device BlackHole, AirPods Pro
-output devices -> BlackHole 2ch, AirPods Pro
-```
-
-Selecting BlackHole **plus** your headphones plays to both simultaneously — no
-macOS Multi-Output Device setup required. Specify devices by name (substring
-match) or by the number shown in `:devices`.
+| Command             | Effect                                            |
+| ------------------- | ------------------------------------------------- |
+| `<text>`            | Speak the text into the selected device(s)        |
+| `:lang <code>`      | Switch language (`:lang cs`, `:lang en`)          |
+| `:voice <name>`     | Set the voice for the current language            |
+| `:devices`          | List available output devices                     |
+| `:device <a, b>`    | Route to one or more devices (name or number)     |
+| `:check`            | Re-check device and voice prerequisites           |
+| `:save`             | Save current language/voice/devices as defaults   |
+| `:help` / `:quit`   | Help / exit                                        |
 
 ---
 
 ## Configuration
 
-Settings changed in a session (`:lang`, `:voice`, `:device`) last only for that
-session until you run **`:save`**, which writes them to `~/.tts-mic/config.json`
-as the new defaults. You can also hand-edit that file. Defaults:
+Settings persist to `~/.tts-mic/config.json` (written by the app, or by the CLI's
+`:save`, or hand-edited). Defaults:
 
 ```json
 {
@@ -145,28 +97,14 @@ as the new defaults. You can also hand-edit that file. Defaults:
 }
 ```
 
-Output devices are matched by case-insensitive substring, so `"BlackHole"`
-matches `"BlackHole 2ch"`. List more than one to play to all of them at once.
+Output devices match by case-insensitive substring; list more than one to play to
+all of them at once.
 
 ---
 
-## Troubleshooting
-
-- **"Virtual mic 'BlackHole' not found"** — BlackHole isn't installed. Run
-  `brew install blackhole-2ch` and restart the tool.
-- **Falls back to the `say` engine** — Piper voices aren't in your voices
-  directory. Run the `download_voices` command above.
-- **The voicebot hears nothing** — confirm the browser/site mic is set to
-  BlackHole, the site has mic permission, and `:check` reports BlackHole
-  present.
-- **You hear nothing yourself** — by default audio goes only to the virtual
-  mic. To monitor it too, add your speakers/headphones alongside BlackHole:
-  `:device BlackHole, MacBook Air Speakers` (see *Choosing output devices*).
-
----
-
-## Running the tests
+## Tests
 
 ```bash
-uv run pytest
+uv run pytest               # engine, routing, config, stdio server
+cd macapp && swift test     # the native app's IPC client
 ```
